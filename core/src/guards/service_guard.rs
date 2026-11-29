@@ -1,4 +1,5 @@
-use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
+use winreg::enums::{RegType, HKEY_LOCAL_MACHINE, KEY_READ, REG_EXPAND_SZ, REG_SZ};
+use winreg::types::{FromRegValue, ToRegValue};
 use winreg::RegKey;
 
 use crate::error::Result;
@@ -90,6 +91,73 @@ fn service_exists(name: &str) -> bool {
         .is_ok()
 }
 
+// ── typed registry string I/O ───────────────────────────────────────
+//
+// `RegKey::set_value` always writes REG_SZ, which silently downgrades the
+// REG_EXPAND_SZ that the service manager relies on. A downgraded ImagePath
+// keeps its literal `%systemroot%` token, so SCM looks for a file with that
+// exact name and fails with ERROR_FILE_NOT_FOUND (2) — the service can no
+// longer start, and Settings → Windows Update shows a generic error page.
+
+fn read_string_value(key: &RegKey, name: &str) -> std::io::Result<(String, RegType)> {
+    let raw = key.get_raw_value(name)?;
+    Ok((String::from_reg_value(&raw)?, raw.vtype))
+}
+
+fn write_string_value(
+    key: &RegKey,
+    name: &str,
+    value: &str,
+    kind: &RegType,
+) -> std::io::Result<()> {
+    let mut raw = value.to_reg_value();
+    raw.vtype = kind.clone();
+    key.set_raw_value(name, &raw)
+}
+
+fn kind_code(kind: &RegType) -> u32 {
+    if kind == &REG_EXPAND_SZ {
+        REG_EXPAND_SZ as u32
+    } else {
+        REG_SZ as u32
+    }
+}
+
+fn kind_from_code(code: u32) -> RegType {
+    if code == REG_EXPAND_SZ as u32 {
+        REG_EXPAND_SZ
+    } else {
+        REG_SZ
+    }
+}
+
+fn kind_name(kind: &RegType) -> &'static str {
+    if kind == &REG_EXPAND_SZ {
+        "ExpandString"
+    } else if kind == &REG_SZ {
+        "String"
+    } else {
+        "Other"
+    }
+}
+
+/// A value carrying `%VAR%` must stay REG_EXPAND_SZ. This also repairs state
+/// written by older builds, where the kind was not recorded or was already
+/// downgraded to REG_SZ.
+fn resolve_kind(stored: Option<&u32>, value: &str, current: &RegType) -> RegType {
+    let kind = match stored {
+        Some(code) => kind_from_code(*code),
+        None => current.clone(),
+    };
+    if kind == REG_SZ && value.contains('%') {
+        REG_EXPAND_SZ
+    } else {
+        kind
+    }
+}
+
+// ── guard points ────────────────────────────────────────────────────
+
 fn check_single_service(name: &str) -> (bool, String) {
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
     let key = match hklm.open_subkey_with_flags(service_key_path(name), KEY_READ) {
@@ -98,16 +166,20 @@ fn check_single_service(name: &str) -> (bool, String) {
     };
 
     let n_start: u32 = key.get_value("Start").unwrap_or(3);
-    let img: String = key.get_value("ImagePath").unwrap_or_default();
-    let guarded = n_start == 4 && img.starts_with(DISABLE_PREFIX);
+    let (img, kind) =
+        read_string_value(&key, "ImagePath").unwrap_or_else(|_| (String::new(), REG_SZ));
+    let prefixed = img.starts_with(DISABLE_PREFIX);
+    let guarded = n_start == 4 && prefixed;
 
-    (
-        guarded,
-        format!(
-            "{name}: Start={n_start}, Prefixed={}",
-            img.starts_with(DISABLE_PREFIX)
-        ),
-    )
+    let mut detail = format!(
+        "{name}: Start={n_start}, Prefixed={prefixed}, Kind={}",
+        kind_name(&kind)
+    );
+    if !prefixed && img.contains('%') && kind == REG_SZ {
+        detail.push_str(", TYPE_BROKEN");
+    }
+
+    (guarded, detail)
 }
 
 fn guard_single_service(name: &str, state: &mut PersistedState, ti: &TiService) -> Result<()> {
@@ -123,13 +195,18 @@ fn guard_single_service(name: &str, state: &mut PersistedState, ti: &TiService) 
         .or_insert(n_start);
     key.set_value("Start", &4u32)?;
 
-    let img: String = key.get_value("ImagePath").unwrap_or_default();
+    let (img, kind) =
+        read_string_value(&key, "ImagePath").unwrap_or_else(|_| (String::new(), REG_SZ));
     if !img.is_empty() && !img.starts_with(DISABLE_PREFIX) {
         state
             .service_image_path_backup
             .entry(name.to_string())
             .or_insert(img.clone());
-        key.set_value("ImagePath", &format!("{DISABLE_PREFIX}{img}"))?;
+        state
+            .service_image_path_kind
+            .entry(name.to_string())
+            .or_insert(kind_code(&kind));
+        write_string_value(&key, "ImagePath", &format!("{DISABLE_PREFIX}{img}"), &kind)?;
     }
     Ok(())
 }
@@ -146,11 +223,25 @@ fn release_single_service(name: &str, state: &mut PersistedState, ti: &TiService
         key.set_value("Start", &3u32)?;
     }
 
-    let img: String = key.get_value("ImagePath").unwrap_or_default();
-    if let Some(original) = state.service_image_path_backup.get(name) {
-        key.set_value("ImagePath", original)?;
-    } else if img.starts_with(DISABLE_PREFIX) {
-        key.set_value("ImagePath", &img.trim_start_matches(DISABLE_PREFIX))?;
+    let (img, current_kind) =
+        read_string_value(&key, "ImagePath").unwrap_or_else(|_| (String::new(), REG_SZ));
+
+    let target = state
+        .service_image_path_backup
+        .get(name)
+        .cloned()
+        .or_else(|| {
+            img.starts_with(DISABLE_PREFIX)
+                .then(|| img.trim_start_matches(DISABLE_PREFIX).to_string())
+        });
+
+    if let Some(value) = target {
+        let kind = resolve_kind(
+            state.service_image_path_kind.get(name),
+            &value,
+            &current_kind,
+        );
+        write_string_value(&key, "ImagePath", &value, &kind)?;
     }
     Ok(())
 }

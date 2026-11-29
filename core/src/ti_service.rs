@@ -113,6 +113,26 @@ impl TiService {
         Ok(key)
     }
 
+    /// Remove `subkey` once it holds neither values nor subkeys, so the keys
+    /// `create_key` fabricated disappear again instead of lingering as empty
+    /// policy keys after a release. No-op when the key is missing or busy.
+    pub fn delete_key_if_empty(&self, subkey: &str) -> Result<()> {
+        validate_key(subkey)?;
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+
+        let key = match hklm.open_subkey_with_flags(subkey, KEY_READ) {
+            Ok(k) => k,
+            Err(_) => return Ok(()),
+        };
+        let empty = key.enum_values().next().is_none() && key.enum_keys().next().is_none();
+        drop(key);
+
+        if empty {
+            hklm.delete_subkey(subkey)?;
+        }
+        Ok(())
+    }
+
     // ── file I/O (allowlist-gated) ──
 
     pub fn read_file(&self, path: &Path) -> Result<Vec<u8>> {

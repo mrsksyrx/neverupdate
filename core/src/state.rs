@@ -9,6 +9,10 @@ use crate::pathing::state_file_path;
 pub struct PersistedState {
     pub service_start_backup: HashMap<String, u32>,
     pub service_image_path_backup: HashMap<String, String>,
+    /// Registry value type (`RegType` discriminant) of each backed-up
+    /// `ImagePath`, so restore does not downgrade `REG_EXPAND_SZ` to `REG_SZ`.
+    #[serde(default)]
+    pub service_image_path_kind: HashMap<String, u32>,
     pub task_command_backup: HashMap<String, String>,
     pub desired_guarded: HashMap<String, bool>,
 }

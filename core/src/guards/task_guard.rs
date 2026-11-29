@@ -46,10 +46,21 @@ impl GuardPoint for TaskGuard {
                 Ok(content) => {
                     let disabled = is_xml_disabled(&content.text);
                     let has_cmd = content.text.contains("<Command>");
-                    let prefixed = if has_cmd { is_commands_prefixed(&content.text) } else { true };
+                    // A task whose action is a `<ComHandler>` has no `<Command>`
+                    // to prefix, so there is nothing to check — it is only
+                    // blocked by `Enabled=false`. Reporting `prefixed=true` here
+                    // made such tasks look freshly prefixed forever.
+                    let prefixed = !has_cmd || is_commands_prefixed(&content.text);
+                    let prefixed_label = if has_cmd {
+                        prefixed.to_string()
+                    } else {
+                        String::from("n/a")
+                    };
                     let guarded = disabled && prefixed;
                     all_guarded = all_guarded && guarded;
-                    details.push(format!("{name}: disabled={disabled}, prefixed={prefixed}"));
+                    details.push(format!(
+                        "{name}: disabled={disabled}, prefixed={prefixed_label}"
+                    ));
                 }
                 Err(e) => {
                     all_guarded = false;
@@ -232,8 +243,10 @@ fn read_task_file_direct(path: &Path) -> Result<TaskContent> {
 
 fn decode_task_bytes(bytes: &[u8]) -> String {
     if bytes.starts_with(&[0xFF, 0xFE]) {
-        let units: Vec<u16> = bytes[2..].chunks(2)
-            .filter_map(|c| (c.len() == 2).then(|| u16::from_le_bytes([c[0], c[1]])))
+        let units: Vec<u16> = bytes[2..]
+            .chunks(2)
+            .filter(|c| c.len() == 2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
             .collect();
         String::from_utf16_lossy(&units)
     } else {

@@ -88,20 +88,49 @@ impl GuardPoint for FallbackGuard {
     }
 
     fn release(&self, _state: &mut PersistedState, ti: &TiService) -> Result<GuardPointStatus> {
-        if let Ok(k) = ti.open_key(KEY_WU_AU, true) {
-            let _ = k.set_value("NoAutoRebootWithLoggedOnUsers", &0u32);
+        // Every value below is created by `guard`. Releasing deletes them
+        // instead of zeroing them: a leftover `PauseUpdatesExpiryTime=2051`
+        // keeps Windows Update paused forever even though the status flags
+        // read 0, and WU re-derives `PausedQualityStatus` from that date.
+        if let Ok(k) = ti.open_key(KEY_UX, true) {
+            for name in [
+                "PauseFeatureUpdatesStartTime",
+                "PauseFeatureUpdatesEndTime",
+                "PauseQualityUpdatesStartTime",
+                "PauseQualityUpdatesEndTime",
+                "PauseUpdatesStartTime",
+                "PauseUpdatesExpiryTime",
+                "FlightSettingsMaxPauseDays",
+            ] {
+                let _ = k.delete_value(name);
+            }
+        }
+        if let Ok(k) = ti.open_key(KEY_POLICY, true) {
+            for name in [
+                "PausedFeatureStatus",
+                "PausedQualityStatus",
+                "PausedFeatureDate",
+                "PausedQualityDate",
+            ] {
+                let _ = k.delete_value(name);
+            }
+        }
+        if let Ok(k) = ti.open_key(KEY_DEVICE, true) {
+            let _ = k.delete_value("ExcludeWUDriversInQualityUpdate");
+            let _ = k.delete_value("DisableOSUpgrade");
         }
         if let Ok(k) = ti.open_key(KEY_WU, true) {
             let _ = k.delete_value("AllowOptionalContent");
         }
-        if let Ok(k) = ti.open_key(KEY_DEVICE, true) {
-            let _ = k.set_value("ExcludeWUDriversInQualityUpdate", &0u32);
-            let _ = k.set_value("DisableOSUpgrade", &0u32);
+        if let Ok(k) = ti.open_key(KEY_WU_AU, true) {
+            let _ = k.delete_value("NoAutoRebootWithLoggedOnUsers");
+            let _ = k.delete_value("AlwaysAutoRebootAtScheduledTime");
         }
-        if let Ok(k) = ti.open_key(KEY_POLICY, true) {
-            let _ = k.set_value("PausedFeatureStatus", &0u32);
-            let _ = k.set_value("PausedQualityStatus", &0u32);
-        }
+
+        // Both this guard and `PolicyGuard` write into these two policy keys,
+        // so either one can be the last to release — try to drop them here too.
+        let _ = ti.delete_key_if_empty(KEY_WU_AU);
+        let _ = ti.delete_key_if_empty(KEY_WU);
 
         ti.as_admin(|| self.check(_state))
     }

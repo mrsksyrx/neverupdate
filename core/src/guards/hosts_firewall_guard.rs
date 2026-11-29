@@ -50,13 +50,13 @@ impl GuardPoint for HostsFirewallGuard {
 
     fn guard(&self, _state: &mut PersistedState, ti: &TiService) -> Result<GuardPointStatus> {
         ensure_hosts_entries(ti)?;
-        ti.as_admin(|| ensure_firewall_rules())?;
+        ti.as_admin(ensure_firewall_rules)?;
         ti.as_admin(|| self.check(_state))
     }
 
     fn release(&self, _state: &mut PersistedState, ti: &TiService) -> Result<GuardPointStatus> {
         remove_hosts_entries(ti)?;
-        ti.as_admin(|| remove_firewall_rules())?;
+        ti.as_admin(remove_firewall_rules)?;
         ti.as_admin(|| self.check(_state))
     }
 }

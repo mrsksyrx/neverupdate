@@ -63,16 +63,26 @@ impl GuardPoint for PolicyGuard {
     }
 
     fn release(&self, _state: &mut PersistedState, ti: &TiService) -> Result<GuardPointStatus> {
+        // Delete the values `guard` created rather than zeroing them:
+        // `AUOptions=3` and `DisableWindowsUpdateAccess=0` are still policy
+        // values that override the user's own Windows Update settings, and
+        // none of them exist on a stock system.
         if let Ok(k) = ti.open_key(KEY_WU, true) {
-            let _ = k.set_value("DisableWindowsUpdateAccess", &0u32);
+            let _ = k.delete_value("DisableWindowsUpdateAccess");
         }
         if let Ok(k) = ti.open_key(KEY_WU_AU, true) {
-            let _ = k.set_value("NoAutoUpdate", &0u32);
-            let _ = k.set_value("AUOptions", &3u32);
+            let _ = k.delete_value("NoAutoUpdate");
+            let _ = k.delete_value("AUOptions");
         }
         if let Ok(k) = ti.open_key(KEY_POLICY_UPDATE_DEVICE, true) {
-            let _ = k.set_value("SetDisableUXWUAccess", &0u32);
+            let _ = k.delete_value("SetDisableUXWUAccess");
         }
+
+        // `guard` fabricated these policy keys; drop them once empty so the
+        // hive matches a stock install again. `AU` goes first because it is a
+        // subkey of the `WindowsUpdate` key.
+        let _ = ti.delete_key_if_empty(KEY_WU_AU);
+        let _ = ti.delete_key_if_empty(KEY_WU);
 
         ti.as_admin(|| self.check(_state))
     }
