@@ -34,9 +34,13 @@ impl GuardPoint for ExtremeGuard {
         let executed = target.exists() && target.is_file();
 
         let message = if executed {
-            Some(String::from("极端手段已执行：SoftwareDistribution 已被替换为文件"))
+            Some(String::from(
+                "极端手段已执行：SoftwareDistribution 已被替换为文件",
+            ))
         } else {
-            Some(String::from("未执行。该阻断点不参与任何一键操作，且执行时要求二次确认"))
+            Some(String::from(
+                "未执行。该阻断点不参与任何一键操作，且执行时要求二次确认",
+            ))
         };
 
         Ok(self.build_status(executed, message))

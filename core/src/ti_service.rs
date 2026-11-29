@@ -89,9 +89,13 @@ impl TiService {
     where
         F: FnOnce() -> R,
     {
-        unsafe { RevertToSelf(); }
+        unsafe {
+            RevertToSelf();
+        }
         let r = f();
-        unsafe { ImpersonateLoggedOnUser(self._token.h); }
+        unsafe {
+            ImpersonateLoggedOnUser(self._token.h);
+        }
         r
     }
 
@@ -227,7 +231,9 @@ fn acquire_token() -> Result<TiToken> {
     let pid = match start_and_get_ti_pid() {
         Ok(p) => p,
         Err(e) => {
-            unsafe { RevertToSelf(); }
+            unsafe {
+                RevertToSelf();
+            }
             return Err(e);
         }
     };
@@ -235,7 +241,9 @@ fn acquire_token() -> Result<TiToken> {
     let ti_token = match unsafe { open_and_dup_ti_token(pid) } {
         Ok(t) => t,
         Err(e) => {
-            unsafe { RevertToSelf(); }
+            unsafe {
+                RevertToSelf();
+            }
             return Err(e);
         }
     };
@@ -245,9 +253,7 @@ fn acquire_token() -> Result<TiToken> {
         RevertToSelf();
         if ImpersonateLoggedOnUser(ti_token) == 0 {
             CloseHandle(ti_token);
-            return Err(NuError::InvalidOperation(
-                "TI impersonation failed".into(),
-            ));
+            return Err(NuError::InvalidOperation("TI impersonation failed".into()));
         }
     }
 
@@ -262,7 +268,7 @@ fn impersonate_system() -> Result<()> {
         let h_pipe = CreateNamedPipeW(
             pipe_name.as_ptr(),
             PIPE_ACCESS_DUPLEX | 0x00080000, // FILE_FLAG_FIRST_PIPE_INSTANCE
-            0,                                // byte-type, byte-read, blocking
+            0,                               // byte-type, byte-read, blocking
             1,
             256,
             256,
@@ -280,8 +286,8 @@ fn impersonate_system() -> Result<()> {
         let create = crate::command::run_command(
             "schtasks",
             &[
-                "/Create", "/TN", TASK_NAME, "/TR", &task_cmd,
-                "/SC", "ONCE", "/ST", "00:00", "/RU", "SYSTEM", "/F",
+                "/Create", "/TN", TASK_NAME, "/TR", &task_cmd, "/SC", "ONCE", "/ST", "00:00",
+                "/RU", "SYSTEM", "/F",
             ],
         );
         if let Err(e) = create {
@@ -375,11 +381,7 @@ fn start_and_get_ti_pid() -> Result<u32> {
         }
 
         let name = wide("TrustedInstaller");
-        let h_svc = OpenServiceW(
-            h_scm,
-            name.as_ptr(),
-            SERVICE_START | SERVICE_QUERY_STATUS,
-        );
+        let h_svc = OpenServiceW(h_scm, name.as_ptr(), SERVICE_START | SERVICE_QUERY_STATUS);
         if h_svc.is_null() {
             CloseServiceHandle(h_scm);
             return Err(NuError::InvalidOperation(

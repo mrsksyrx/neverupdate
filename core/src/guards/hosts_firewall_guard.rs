@@ -45,7 +45,10 @@ impl GuardPoint for HostsFirewallGuard {
         let hosts_ok = check_hosts_content().unwrap_or(false);
         let firewall_ok = check_firewall_rules();
         let guarded = hosts_ok && firewall_ok;
-        Ok(self.build_status(guarded, Some(format!("hosts={hosts_ok}, firewall={firewall_ok}"))))
+        Ok(self.build_status(
+            guarded,
+            Some(format!("hosts={hosts_ok}, firewall={firewall_ok}")),
+        ))
     }
 
     fn guard(&self, _state: &mut PersistedState, ti: &TiService) -> Result<GuardPointStatus> {
@@ -134,38 +137,66 @@ fn rule_name(tag: &str) -> String {
 
 fn check_firewall_rules() -> bool {
     BLOCKED_PROGRAMS.iter().all(|(tag, _)| {
-        run_command("netsh", &[
-            "advfirewall", "firewall", "show", "rule",
-            &format!("name={}", rule_name(tag)),
-        ]).is_ok()
+        run_command(
+            "netsh",
+            &[
+                "advfirewall",
+                "firewall",
+                "show",
+                "rule",
+                &format!("name={}", rule_name(tag)),
+            ],
+        )
+        .is_ok()
     })
 }
 
 fn ensure_firewall_rules() -> Result<()> {
     for (tag, prog) in BLOCKED_PROGRAMS {
         let name = rule_name(tag);
-        if run_command("netsh", &[
-            "advfirewall", "firewall", "show", "rule",
-            &format!("name={name}"),
-        ]).is_ok() {
+        if run_command(
+            "netsh",
+            &[
+                "advfirewall",
+                "firewall",
+                "show",
+                "rule",
+                &format!("name={name}"),
+            ],
+        )
+        .is_ok()
+        {
             continue;
         }
-        run_command("netsh", &[
-            "advfirewall", "firewall", "add", "rule",
-            &format!("name={name}"),
-            "dir=out", "action=block",
-            &format!("program={prog}"),
-        ])?;
+        run_command(
+            "netsh",
+            &[
+                "advfirewall",
+                "firewall",
+                "add",
+                "rule",
+                &format!("name={name}"),
+                "dir=out",
+                "action=block",
+                &format!("program={prog}"),
+            ],
+        )?;
     }
     Ok(())
 }
 
 fn remove_firewall_rules() -> Result<()> {
     for (tag, _) in BLOCKED_PROGRAMS {
-        let _ = run_command("netsh", &[
-            "advfirewall", "firewall", "delete", "rule",
-            &format!("name={}", rule_name(tag)),
-        ]);
+        let _ = run_command(
+            "netsh",
+            &[
+                "advfirewall",
+                "firewall",
+                "delete",
+                "rule",
+                &format!("name={}", rule_name(tag)),
+            ],
+        );
     }
     Ok(())
 }

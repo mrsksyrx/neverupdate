@@ -34,12 +34,21 @@ impl GuardPoint for PolicyGuard {
     fn check(&self, _state: &PersistedState) -> Result<GuardPointStatus> {
         let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
 
-        let v1: u32 = hklm.open_subkey_with_flags(KEY_WU_AU, KEY_READ).ok()
-            .and_then(|k| k.get_value("NoAutoUpdate").ok()).unwrap_or(0);
-        let v2: u32 = hklm.open_subkey_with_flags(KEY_WU, KEY_READ).ok()
-            .and_then(|k| k.get_value("DisableWindowsUpdateAccess").ok()).unwrap_or(0);
-        let v3: u32 = hklm.open_subkey_with_flags(KEY_POLICY_UPDATE_DEVICE, KEY_READ).ok()
-            .and_then(|k| k.get_value("SetDisableUXWUAccess").ok()).unwrap_or(0);
+        let v1: u32 = hklm
+            .open_subkey_with_flags(KEY_WU_AU, KEY_READ)
+            .ok()
+            .and_then(|k| k.get_value("NoAutoUpdate").ok())
+            .unwrap_or(0);
+        let v2: u32 = hklm
+            .open_subkey_with_flags(KEY_WU, KEY_READ)
+            .ok()
+            .and_then(|k| k.get_value("DisableWindowsUpdateAccess").ok())
+            .unwrap_or(0);
+        let v3: u32 = hklm
+            .open_subkey_with_flags(KEY_POLICY_UPDATE_DEVICE, KEY_READ)
+            .ok()
+            .and_then(|k| k.get_value("SetDisableUXWUAccess").ok())
+            .unwrap_or(0);
 
         let guarded = v1 == 1 && v2 == 1 && v3 == 1;
         let msg = format!(

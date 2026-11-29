@@ -31,10 +31,7 @@ impl GuardPoint for TaskGuard {
     fn check(&self, _state: &PersistedState) -> Result<GuardPointStatus> {
         let files = list_target_task_files();
         if files.is_empty() {
-            return Ok(self.build_status(
-                true,
-                Some(String::from("no task files found (safe)")),
-            ));
+            return Ok(self.build_status(true, Some(String::from("no task files found (safe)"))));
         }
 
         let mut all_guarded = true;
@@ -132,7 +129,10 @@ fn scheduler_task_name(path: &Path) -> String {
     if let Some(pos) = s.find(marker) {
         return format!("\\{}", &s[pos + marker.len()..]);
     }
-    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| String::from("unknown"));
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| String::from("unknown"));
     format!("\\{name}")
 }
 
@@ -157,7 +157,12 @@ fn is_commands_prefixed(xml: &str) -> bool {
 
 // ── XML patching (all via TI file I/O, no schtasks) ──
 
-fn patch_task_file(path: &Path, guard_mode: bool, state: &mut PersistedState, ti: &TiService) -> Result<()> {
+fn patch_task_file(
+    path: &Path,
+    guard_mode: bool,
+    state: &mut PersistedState,
+    ti: &TiService,
+) -> Result<()> {
     let key = path.to_string_lossy().to_string();
     let bytes = ti.read_file(path)?;
     let original = decode_task_bytes(&bytes);
@@ -234,11 +239,15 @@ fn restore_commands(current: &str, backup: Option<&String>) -> String {
     current.replace("<Command>DISABLE:", "<Command>")
 }
 
-struct TaskContent { text: String }
+struct TaskContent {
+    text: String,
+}
 
 fn read_task_file_direct(path: &Path) -> Result<TaskContent> {
     let bytes = std::fs::read(path)?;
-    Ok(TaskContent { text: decode_task_bytes(&bytes) })
+    Ok(TaskContent {
+        text: decode_task_bytes(&bytes),
+    })
 }
 
 fn decode_task_bytes(bytes: &[u8]) -> String {

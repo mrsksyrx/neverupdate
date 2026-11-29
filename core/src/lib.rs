@@ -6,13 +6,14 @@ mod guards;
 mod history;
 mod model;
 mod pathing;
-pub(crate) mod ti_service;
 mod state;
 mod system_check;
+pub(crate) mod ti_service;
 
 pub use daemon_service::{
     daemon_service_exists, daemon_service_name, daemon_service_running, register_daemon_service,
-    reregister_daemon_service, start_daemon_service, stop_daemon_service, unregister_daemon_service,
+    reregister_daemon_service, start_daemon_service, stop_daemon_service,
+    unregister_daemon_service,
 };
 pub use error::{NuError, Result};
 pub use model::{
@@ -188,7 +189,11 @@ pub fn run_maintenance_cycle() -> GuardSummary {
                             timestamp: Utc::now(),
                             message: status.message.clone(),
                         }) {
-                            errors.push(format!("{}: interception append failed: {}", guard.id(), error));
+                            errors.push(format!(
+                                "{}: interception append failed: {}",
+                                guard.id(),
+                                error
+                            ));
                         }
                     }
                 }
@@ -206,13 +211,15 @@ pub fn run_maintenance_cycle() -> GuardSummary {
 
                 if !before.guarded {
                     if let Some(behavior) = guard.interception_behavior() {
-                        if let Err(write_error) = history::append_interception_entry(&InterceptionEntry {
-                            point_id: guard.id().to_string(),
-                            behavior: behavior.to_string(),
-                            blocked: false,
-                            timestamp: Utc::now(),
-                            message: Some(error.to_string()),
-                        }) {
+                        if let Err(write_error) =
+                            history::append_interception_entry(&InterceptionEntry {
+                                point_id: guard.id().to_string(),
+                                behavior: behavior.to_string(),
+                                blocked: false,
+                                timestamp: Utc::now(),
+                                message: Some(error.to_string()),
+                            })
+                        {
                             errors.push(format!(
                                 "{}: interception append failed: {}",
                                 guard.id(),

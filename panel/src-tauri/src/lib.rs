@@ -3,10 +3,10 @@ use std::error::Error;
 use nu_core::{
     clear_history, clear_interceptions, daemon_service_exists, execute_all, execute_guard_action,
     list_guard_points, load_daemon_snapshot, query_guard_states, read_history, read_interceptions,
-    register_daemon_service,
-    reregister_daemon_service, run_extreme_mode, run_preflight_checks, start_daemon_service,
-    stop_daemon_service, unregister_daemon_service, GuardAction, GuardPointDefinition,
-    GuardPointStatus, GuardSummary, HistoryEntry, InterceptionEntry, PreflightReport,
+    register_daemon_service, reregister_daemon_service, run_extreme_mode, run_preflight_checks,
+    start_daemon_service, stop_daemon_service, unregister_daemon_service, GuardAction,
+    GuardPointDefinition, GuardPointStatus, GuardSummary, HistoryEntry, InterceptionEntry,
+    PreflightReport,
 };
 use tauri::{Manager, Runtime};
 
@@ -134,9 +134,11 @@ fn resolve_bundled_daemon_path<R: Runtime>(
 async fn daemon_service_register<R: Runtime>(app: tauri::AppHandle<R>) -> Result<bool, String> {
     let daemon_path = resolve_bundled_daemon_path(&app)?;
     let path = daemon_path.to_string_lossy().into_owned();
-    tauri::async_runtime::spawn_blocking(move || register_daemon_service(&path).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| format!("join: {e}"))??;
+    tauri::async_runtime::spawn_blocking(move || {
+        register_daemon_service(&path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("join: {e}"))??;
     Ok(true)
 }
 
@@ -144,9 +146,11 @@ async fn daemon_service_register<R: Runtime>(app: tauri::AppHandle<R>) -> Result
 async fn daemon_service_reregister<R: Runtime>(app: tauri::AppHandle<R>) -> Result<bool, String> {
     let daemon_path = resolve_bundled_daemon_path(&app)?;
     let path = daemon_path.to_string_lossy().into_owned();
-    tauri::async_runtime::spawn_blocking(move || reregister_daemon_service(&path).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| format!("join: {e}"))??;
+    tauri::async_runtime::spawn_blocking(move || {
+        reregister_daemon_service(&path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("join: {e}"))??;
     Ok(true)
 }
 

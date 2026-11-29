@@ -35,20 +35,39 @@ impl GuardPoint for FallbackGuard {
     fn check(&self, _state: &PersistedState) -> Result<GuardPointStatus> {
         let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
 
-        let pause: String = hklm.open_subkey_with_flags(KEY_UX, KEY_READ).ok()
-            .and_then(|k| k.get_value("PauseUpdatesExpiryTime").ok()).unwrap_or_default();
-        let pq: u32 = hklm.open_subkey_with_flags(KEY_POLICY, KEY_READ).ok()
-            .and_then(|k| k.get_value("PausedQualityStatus").ok()).unwrap_or(0);
-        let pf: u32 = hklm.open_subkey_with_flags(KEY_POLICY, KEY_READ).ok()
-            .and_then(|k| k.get_value("PausedFeatureStatus").ok()).unwrap_or(0);
-        let drv: u32 = hklm.open_subkey_with_flags(KEY_DEVICE, KEY_READ).ok()
-            .and_then(|k| k.get_value("ExcludeWUDriversInQualityUpdate").ok()).unwrap_or(0);
-        let reboot: u32 = hklm.open_subkey_with_flags(KEY_WU_AU, KEY_READ).ok()
-            .and_then(|k| k.get_value("NoAutoRebootWithLoggedOnUsers").ok()).unwrap_or(0);
-        let opt: u32 = hklm.open_subkey_with_flags(KEY_WU, KEY_READ).ok()
-            .and_then(|k| k.get_value("AllowOptionalContent").ok()).unwrap_or(0);
+        let pause: String = hklm
+            .open_subkey_with_flags(KEY_UX, KEY_READ)
+            .ok()
+            .and_then(|k| k.get_value("PauseUpdatesExpiryTime").ok())
+            .unwrap_or_default();
+        let pq: u32 = hklm
+            .open_subkey_with_flags(KEY_POLICY, KEY_READ)
+            .ok()
+            .and_then(|k| k.get_value("PausedQualityStatus").ok())
+            .unwrap_or(0);
+        let pf: u32 = hklm
+            .open_subkey_with_flags(KEY_POLICY, KEY_READ)
+            .ok()
+            .and_then(|k| k.get_value("PausedFeatureStatus").ok())
+            .unwrap_or(0);
+        let drv: u32 = hklm
+            .open_subkey_with_flags(KEY_DEVICE, KEY_READ)
+            .ok()
+            .and_then(|k| k.get_value("ExcludeWUDriversInQualityUpdate").ok())
+            .unwrap_or(0);
+        let reboot: u32 = hklm
+            .open_subkey_with_flags(KEY_WU_AU, KEY_READ)
+            .ok()
+            .and_then(|k| k.get_value("NoAutoRebootWithLoggedOnUsers").ok())
+            .unwrap_or(0);
+        let opt: u32 = hklm
+            .open_subkey_with_flags(KEY_WU, KEY_READ)
+            .ok()
+            .and_then(|k| k.get_value("AllowOptionalContent").ok())
+            .unwrap_or(0);
 
-        let guarded = pause.starts_with("2051") && pq == 1 && pf == 1 && drv == 1 && reboot == 1 && opt == 0;
+        let guarded =
+            pause.starts_with("2051") && pq == 1 && pf == 1 && drv == 1 && reboot == 1 && opt == 0;
         let msg = format!(
             "PauseUntil={pause}, PausedQ={pq}, PausedF={pf}, Driver={drv}, Reboot={reboot}, Opt={opt}"
         );

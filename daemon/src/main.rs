@@ -3,8 +3,8 @@ mod service_host;
 use std::time::Duration;
 
 use nu_core::{
-    acquire_global_instance, daemon_service_name, load_daemon_snapshot, run_maintenance_cycle,
-    register_daemon_service, reregister_daemon_service, run_preflight_checks, start_daemon_service,
+    acquire_global_instance, daemon_service_name, load_daemon_snapshot, register_daemon_service,
+    reregister_daemon_service, run_maintenance_cycle, run_preflight_checks, start_daemon_service,
     stop_daemon_service, store_daemon_snapshot, unregister_daemon_service,
 };
 
